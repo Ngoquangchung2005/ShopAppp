@@ -30,6 +30,7 @@ class _ProductFormPageState extends State<ProductFormPage> {
 
   String _imageValue = '';
   bool _saving = false;
+  bool _aiLoading = false;
 
   bool get isEditing => widget.product != null;
 
@@ -86,6 +87,108 @@ class _ProductFormPageState extends State<ProductFormPage> {
     final image = await _imageService.pickFromGalleryAsBase64();
     if (image != null) {
       setState(() => _imageValue = image);
+    }
+  }
+
+  Future<void> _askAi() async {
+    if (_imageValue.trim().isEmpty) {
+      _showSnack('Bạn hãy chọn ảnh sản phẩm trước.');
+      return;
+    }
+
+    setState(() => _aiLoading = true);
+
+    try {
+      final result = await _aiService.suggestProductFromImage(_imageValue);
+
+      if (!mounted) return;
+
+      if (result == null) {
+        _showSnack('AI không đọc được ảnh sản phẩm.');
+        return;
+      }
+
+      if (result['error'] == 'RATE_LIMIT') {
+        _showSnack((result['message'] ?? 'AI đang quá tải.').toString());
+        return;
+      }
+
+      final idsanpham = (result['idsanpham'] ?? '').toString().trim();
+      final tensp = (result['tensp'] ?? '').toString().trim();
+      final loaisp = (result['loaisp'] ?? '').toString().trim();
+      final gia = (result['gia'] ?? '').toString().trim();
+
+      if (idsanpham.isEmpty &&
+          tensp.isEmpty &&
+          loaisp.isEmpty &&
+          gia.isEmpty) {
+        _showSnack('AI có trả về nhưng dữ liệu chưa đủ để áp dụng.');
+        return;
+      }
+
+      final accepted = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Xác nhận dữ liệu AI từ ảnh'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'ID sản phẩm: ${idsanpham.isEmpty ? "(không có)" : idsanpham}',
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Tên sản phẩm: ${tensp.isEmpty ? "(không có)" : tensp}',
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Loại sản phẩm: ${loaisp.isEmpty ? "(không có)" : loaisp}',
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Giá bán: ${gia.isEmpty ? "(không có)" : gia}',
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Bỏ qua'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Áp dụng'),
+            ),
+          ],
+        ),
+      );
+
+      if (accepted != true) return;
+
+      setState(() {
+        if (!isEditing && idsanpham.isNotEmpty) {
+          _idController.text = idsanpham;
+        }
+        if (tensp.isNotEmpty) {
+          _nameController.text = tensp;
+        }
+        if (loaisp.isNotEmpty) {
+          _categoryController.text = loaisp;
+        }
+        if (gia.isNotEmpty) {
+          _priceController.text = gia;
+        }
+      });
+
+      _showSnack('Đã áp dụng dữ liệu AI từ ảnh vào form.');
+    } catch (e) {
+      debugPrint('AI image error: $e');
+      _showSnack('Lỗi AI từ ảnh: $e');
+    } finally {
+      if (mounted) {
+        setState(() => _aiLoading = false);
+      }
     }
   }
 
@@ -168,136 +271,7 @@ class _ProductFormPageState extends State<ProductFormPage> {
       );
     }
   }
-  Future<void> _askAi() async {
-    final promptController = TextEditingController();
 
-    final prompt = await showDialog<String>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('AI gợi ý sản phẩm'),
-        content: TextField(
-          controller: promptController,
-          maxLines: 4,
-          decoration: const InputDecoration(
-            hintText: 'Ví dụ: Giày chạy bộ nữ màu trắng, giá khoảng 700k',
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Hủy'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(
-              context,
-              promptController.text.trim(),
-            ),
-            child: const Text('Gợi ý'),
-          ),
-        ],
-      ),
-    );
-
-    if (prompt == null || prompt.isEmpty) return;
-
-    try {
-      final result = await _aiService.suggestProduct(prompt);
-
-      String tensp = (result['tensp'] ?? '').toString().trim();
-      String loaisp = (result['loaisp'] ?? '').toString().trim();
-      final int? gia = result['gia'] is int ? result['gia'] as int : null;
-
-      bool invalidName(String value) {
-        final text = value.trim().toLowerCase();
-        if (text.isEmpty) return true;
-
-        const badNames = {
-          'sản phẩm',
-          'san pham',
-          'hàng mới',
-          'hang moi',
-          'mặt hàng',
-          'mat hang',
-          'sản phẩm mới',
-          'san pham moi',
-        };
-
-        if (badNames.contains(text)) return true;
-        if (text.length < 4) return true;
-
-        return false;
-      }
-
-      bool invalidCategory(String value) {
-        final text = value.trim();
-        if (text.isEmpty) return true;
-        if (text.length < 3 || text.length > 30) return true;
-        return false;
-      }
-
-      if (invalidName(tensp)) {
-        tensp = '';
-      }
-
-      if (invalidCategory(loaisp)) {
-        loaisp = '';
-      }
-
-      if (!mounted) return;
-
-      if (tensp.isEmpty && loaisp.isEmpty && gia == null) {
-        _showSnack('AI có trả về nhưng dữ liệu chưa đủ tin cậy để áp dụng.');
-        return;
-      }
-
-      final accepted = await showDialog<bool>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: const Text('Xác nhận dữ liệu AI'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('Tên sản phẩm: ${tensp.isEmpty ? "(không có)" : tensp}'),
-              const SizedBox(height: 8),
-              Text('Loại sản phẩm: ${loaisp.isEmpty ? "(không có)" : loaisp}'),
-              const SizedBox(height: 8),
-              Text('Giá bán: ${gia == null ? "(không có)" : gia.toString()}'),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('Bỏ qua'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: const Text('Áp dụng'),
-            ),
-          ],
-        ),
-      );
-
-      if (accepted != true) return;
-
-      setState(() {
-        if (tensp.isNotEmpty) {
-          _nameController.text = tensp;
-        }
-        if (loaisp.isNotEmpty) {
-          _categoryController.text = loaisp;
-        }
-        if (gia != null) {
-          _priceController.text = gia.toString();
-        }
-      });
-
-      _showSnack('Đã áp dụng dữ liệu AI vào form.');
-    } catch (e) {
-      debugPrint('AI error: $e');
-      _showSnack('Lỗi AI local: $e');
-    }
-  }
   void _showSnack(String message) {
     if (!mounted) return;
 
@@ -396,9 +370,15 @@ class _ProductFormPageState extends State<ProductFormPage> {
             title: Text(isEditing ? 'Cập nhật sản phẩm' : 'Thêm sản phẩm'),
             actions: [
               IconButton(
-                onPressed: _askAi,
-                icon: const Icon(Icons.auto_awesome_outlined),
-                tooltip: 'AI gợi ý',
+                onPressed: _aiLoading ? null : _askAi,
+                icon: _aiLoading
+                    ? const SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+                    : const Icon(Icons.auto_awesome_outlined),
+                tooltip: _aiLoading ? 'AI đang quét ảnh...' : 'AI quét từ ảnh',
               ),
             ],
           ),
@@ -505,6 +485,27 @@ class _ProductFormPageState extends State<ProductFormPage> {
                               ),
                             ],
                           ),
+                          const SizedBox(height: 14),
+                          SizedBox(
+                            width: double.infinity,
+                            child: FilledButton.icon(
+                              onPressed: _aiLoading ? null : _askAi,
+                              icon: _aiLoading
+                                  ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                                  : const Icon(Icons.auto_awesome),
+                              label: Text(
+                                _aiLoading
+                                    ? 'Đang quét ảnh bằng AI...'
+                                    : 'Quét ảnh bằng AI',
+                              ),
+                            ),
+                          ),
                         ],
                       ),
                     ),
@@ -551,8 +552,7 @@ class _ProductFormPageState extends State<ProductFormPage> {
                               labelText: 'Giá bán (VND)',
                             ),
                             validator: (value) {
-                              final price =
-                              double.tryParse((value ?? '').trim());
+                              final price = double.tryParse((value ?? '').trim());
                               if (price == null) return 'Nhập giá hợp lệ';
                               if (price < 0) return 'Giá phải lớn hơn 0';
                               return null;
@@ -622,8 +622,7 @@ class _ProductFormPageState extends State<ProductFormPage> {
                     children: [
                       Expanded(
                         child: OutlinedButton(
-                          onPressed:
-                          _saving ? null : () => Navigator.pop(context),
+                          onPressed: _saving ? null : () => Navigator.pop(context),
                           style: OutlinedButton.styleFrom(
                             minimumSize: const Size.fromHeight(56),
                             shape: RoundedRectangleBorder(
