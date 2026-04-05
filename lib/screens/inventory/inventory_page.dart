@@ -14,9 +14,12 @@ class InventoryPage extends StatefulWidget {
 }
 
 class _InventoryPageState extends State<InventoryPage> {
-  final _searchController = TextEditingController();
-  final _service = ProductService();
-  String _selectedCategory = 'Tat ca';
+  static const String _allCategoryLabel = 'Tất cả';
+
+  final TextEditingController _searchController = TextEditingController();
+  final ProductService _service = ProductService();
+
+  String _selectedCategory = _allCategoryLabel;
 
   @override
   void dispose() {
@@ -24,23 +27,55 @@ class _InventoryPageState extends State<InventoryPage> {
     super.dispose();
   }
 
+  String _normalizeText(String value) {
+    return value.trim().toLowerCase();
+  }
+
+  List<String> _buildCategories(List<ProductModel> products) {
+    final categories = <String>{_allCategoryLabel};
+
+    for (final product in products) {
+      final category = product.loaisp.trim();
+      if (category.isNotEmpty) {
+        categories.add(category);
+      }
+    }
+
+    final result = categories.toList();
+    result.sort((a, b) {
+      if (a == _allCategoryLabel) return -1;
+      if (b == _allCategoryLabel) return 1;
+      return a.toLowerCase().compareTo(b.toLowerCase());
+    });
+
+    return result;
+  }
+
   @override
   Widget build(BuildContext context) {
     return StreamBuilder<List<ProductModel>>(
       stream: _service.streamProducts(),
       builder: (context, snapshot) {
-        final products = snapshot.data ?? const [];
+        final products = snapshot.data ?? const <ProductModel>[];
         final categories = _buildCategories(products);
-        final query = _searchController.text.trim().toLowerCase();
+
+        final effectiveSelectedCategory = categories.contains(_selectedCategory)
+            ? _selectedCategory
+            : _allCategoryLabel;
+
+        final query = _normalizeText(_searchController.text);
 
         final filtered = products.where((product) {
-          final matchesCategory = _selectedCategory == 'Tat ca'
+          final matchesCategory = effectiveSelectedCategory == _allCategoryLabel
               ? true
-              : product.loaisp.toLowerCase() == _selectedCategory.toLowerCase();
+              : _normalizeText(product.loaisp) ==
+              _normalizeText(effectiveSelectedCategory);
+
           final matchesQuery = query.isEmpty ||
-              product.tensp.toLowerCase().contains(query) ||
-              product.idsanpham.toLowerCase().contains(query) ||
-              product.loaisp.toLowerCase().contains(query);
+              _normalizeText(product.tensp).contains(query) ||
+              _normalizeText(product.idsanpham).contains(query) ||
+              _normalizeText(product.loaisp).contains(query);
+
           return matchesCategory && matchesQuery;
         }).toList();
 
@@ -60,17 +95,17 @@ class _InventoryPageState extends State<InventoryPage> {
             TextField(
               controller: _searchController,
               decoration: InputDecoration(
-                hintText: 'Tìm kiếm sản phầm....',
+                hintText: 'Tìm kiếm sản phẩm...',
                 prefixIcon: const Icon(Icons.search),
                 suffixIcon: query.isEmpty
                     ? null
                     : IconButton(
-                        onPressed: () {
-                          _searchController.clear();
-                          setState(() {});
-                        },
-                        icon: const Icon(Icons.close),
-                      ),
+                  onPressed: () {
+                    _searchController.clear();
+                    setState(() {});
+                  },
+                  icon: const Icon(Icons.close),
+                ),
               ),
               onChanged: (_) => setState(() {}),
             ),
@@ -79,19 +114,22 @@ class _InventoryPageState extends State<InventoryPage> {
               height: 44,
               child: ListView.separated(
                 scrollDirection: Axis.horizontal,
+                itemCount: categories.length,
+                separatorBuilder: (_, __) => const SizedBox(width: 10),
                 itemBuilder: (_, index) {
                   final category = categories[index];
-                  final selected = category == _selectedCategory;
+                  final selected = category == effectiveSelectedCategory;
+
                   return ChoiceChip(
                     label: Text(category),
                     selected: selected,
                     onSelected: (_) {
-                      setState(() => _selectedCategory = category);
+                      setState(() {
+                        _selectedCategory = category;
+                      });
                     },
                   );
                 },
-                separatorBuilder: (_, __) => const SizedBox(width: 10),
-                itemCount: categories.length,
               ),
             ),
             const SizedBox(height: 22),
@@ -112,7 +150,7 @@ class _InventoryPageState extends State<InventoryPage> {
                       ),
                       SizedBox(height: 8),
                       Text(
-                        'Hãy bấm nút + để thêm sản phầm ',
+                        'Hãy bấm nút + để thêm sản phẩm',
                         textAlign: TextAlign.center,
                         style: TextStyle(color: AppTheme.textSecondary),
                       ),
@@ -122,7 +160,7 @@ class _InventoryPageState extends State<InventoryPage> {
               )
             else
               ...filtered.map(
-                (product) => ProductCard(
+                    (product) => ProductCard(
                   product: product,
                   onEdit: () {
                     Navigator.push(
@@ -141,23 +179,15 @@ class _InventoryPageState extends State<InventoryPage> {
     );
   }
 
-  List<String> _buildCategories(List<ProductModel> products) {
-    final set = <String>{'Tất cả'};
-    for (final product in products) {
-      if (product.loaisp.trim().isNotEmpty) {
-        set.add(product.loaisp);
-      }
-    }
-    return set.toList();
-  }
-
   Future<void> _confirmDelete(ProductModel product) async {
     final accepted = await showDialog<bool>(
       context: context,
       builder: (context) {
         return AlertDialog(
-          title: const Text('Xóa sản phầm'),
-          content: Text('Bạn có chắc chắn muốn xóa sản phầm này ${product.tensp}?'),
+          title: const Text('Xóa sản phẩm'),
+          content: Text(
+            'Bạn có chắc chắn muốn xóa sản phẩm "${product.tensp}"?',
+          ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context, false),
@@ -174,9 +204,11 @@ class _InventoryPageState extends State<InventoryPage> {
 
     if (accepted == true) {
       await _service.deleteProduct(product.idsanpham);
+
       if (!mounted) return;
+
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Đã xóa sản phầm')),
+        const SnackBar(content: Text('Đã xóa sản phẩm')),
       );
     }
   }

@@ -37,6 +37,7 @@ class _ProductFormPageState extends State<ProductFormPage> {
   void initState() {
     super.initState();
     final product = widget.product;
+
     _idController = TextEditingController(
       text: product?.idsanpham ?? _generateProductId(),
     );
@@ -60,6 +61,25 @@ class _ProductFormPageState extends State<ProductFormPage> {
   String _generateProductId() {
     final time = DateTime.now().millisecondsSinceEpoch.toString();
     return 'SP-${time.substring(time.length - 6)}';
+  }
+
+  String _normalizeText(String value) {
+    return value.trim().toLowerCase();
+  }
+
+  List<String> _buildExistingCategories(List<ProductModel> products) {
+    final categories = <String>{};
+
+    for (final product in products) {
+      final category = product.loaisp.trim();
+      if (category.isNotEmpty) {
+        categories.add(category);
+      }
+    }
+
+    final result = categories.toList();
+    result.sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+    return result;
   }
 
   Future<void> _pickImage() async {
@@ -92,18 +112,25 @@ class _ProductFormPageState extends State<ProductFormPage> {
       }
 
       await _productService.saveProduct(product);
+
       if (!mounted) return;
+
       final messenger = ScaffoldMessenger.of(context);
       Navigator.pop(context);
+
       messenger.showSnackBar(
         SnackBar(
-          content: Text(isEditing ? 'Đã cập nhật sản phẩm' : 'Đã thêm sản phầm'),
+          content: Text(
+            isEditing ? 'Đã cập nhật sản phẩm' : 'Đã thêm sản phẩm',
+          ),
         ),
       );
     } catch (_) {
-      _showSnack('Không lưu được sản phầm.');
+      _showSnack('Không lưu được sản phẩm.');
     } finally {
-      if (mounted) setState(() => _saving = false);
+      if (mounted) {
+        setState(() => _saving = false);
+      }
     }
   }
 
@@ -130,9 +157,12 @@ class _ProductFormPageState extends State<ProductFormPage> {
 
     if (confirm == true) {
       await _productService.deleteProduct(_idController.text.trim());
+
       if (!mounted) return;
+
       final messenger = ScaffoldMessenger.of(context);
       Navigator.pop(context);
+
       messenger.showSnackBar(
         const SnackBar(content: Text('Đã xóa sản phẩm')),
       );
@@ -149,7 +179,7 @@ class _ProductFormPageState extends State<ProductFormPage> {
           controller: promptController,
           maxLines: 4,
           decoration: const InputDecoration(
-            hintText: 'Ví dụ : Giày chạy bộ sinh viên, gia tầm 1 triệu',
+            hintText: 'Ví dụ: Giày chạy bộ nữ màu trắng, giá khoảng 700k',
           ),
         ),
         actions: [
@@ -158,7 +188,10 @@ class _ProductFormPageState extends State<ProductFormPage> {
             child: const Text('Hủy'),
           ),
           FilledButton(
-            onPressed: () => Navigator.pop(context, promptController.text.trim()),
+            onPressed: () => Navigator.pop(
+              context,
+              promptController.text.trim(),
+            ),
             child: const Text('Gợi ý'),
           ),
         ],
@@ -170,18 +203,82 @@ class _ProductFormPageState extends State<ProductFormPage> {
     try {
       final result = await _aiService.suggestProduct(prompt);
 
-      debugPrint('AI result: $result');
+      String tensp = (result['tensp'] ?? '').toString().trim();
+      String loaisp = (result['loaisp'] ?? '').toString().trim();
+      final int? gia = result['gia'] is int ? result['gia'] as int : null;
 
-      final tensp = (result['tensp'] ?? '').toString().trim();
-      final loaisp = (result['loaisp'] ?? '').toString().trim();
-      final gia = result['gia'];
+      bool invalidName(String value) {
+        final text = value.trim().toLowerCase();
+        if (text.isEmpty) return true;
+
+        const badNames = {
+          'sản phẩm',
+          'san pham',
+          'hàng mới',
+          'hang moi',
+          'mặt hàng',
+          'mat hang',
+          'sản phẩm mới',
+          'san pham moi',
+        };
+
+        if (badNames.contains(text)) return true;
+        if (text.length < 4) return true;
+
+        return false;
+      }
+
+      bool invalidCategory(String value) {
+        final text = value.trim();
+        if (text.isEmpty) return true;
+        if (text.length < 3 || text.length > 30) return true;
+        return false;
+      }
+
+      if (invalidName(tensp)) {
+        tensp = '';
+      }
+
+      if (invalidCategory(loaisp)) {
+        loaisp = '';
+      }
 
       if (!mounted) return;
 
       if (tensp.isEmpty && loaisp.isEmpty && gia == null) {
-        _showSnack('AI co tra ve, nhung khong tach duoc du lieu.');
+        _showSnack('AI có trả về nhưng dữ liệu chưa đủ tin cậy để áp dụng.');
         return;
       }
+
+      final accepted = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Xác nhận dữ liệu AI'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Tên sản phẩm: ${tensp.isEmpty ? "(không có)" : tensp}'),
+              const SizedBox(height: 8),
+              Text('Loại sản phẩm: ${loaisp.isEmpty ? "(không có)" : loaisp}'),
+              const SizedBox(height: 8),
+              Text('Giá bán: ${gia == null ? "(không có)" : gia.toString()}'),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Bỏ qua'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Áp dụng'),
+            ),
+          ],
+        ),
+      );
+
+      if (accepted != true) return;
 
       setState(() {
         if (tensp.isNotEmpty) {
@@ -191,295 +288,368 @@ class _ProductFormPageState extends State<ProductFormPage> {
           _categoryController.text = loaisp;
         }
         if (gia != null) {
-          _priceController.text = gia.toString().replaceAll('.0', '');
+          _priceController.text = gia.toString();
         }
       });
 
-      _showSnack('AI da dien goi y vao form.');
+      _showSnack('Đã áp dụng dữ liệu AI vào form.');
     } catch (e) {
       debugPrint('AI error: $e');
-      _showSnack('Loi AI local: $e');
+      _showSnack('Lỗi AI local: $e');
     }
   }
   void _showSnack(String message) {
     if (!mounted) return;
+
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(content: Text(message)));
   }
 
+  Widget _buildCategoryField(List<String> existingCategories) {
+    final keyword = _normalizeText(_categoryController.text);
+
+    final matchedCategories = existingCategories.where((category) {
+      if (keyword.isEmpty) return true;
+      return _normalizeText(category).contains(keyword);
+    }).toList();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        TextFormField(
+          controller: _categoryController,
+          decoration: const InputDecoration(
+            labelText: 'Loại sản phẩm',
+            hintText: 'Nhập loại mới hoặc chọn loại có sẵn',
+          ),
+          onChanged: (_) => setState(() {}),
+          validator: (value) {
+            if ((value ?? '').trim().isEmpty) {
+              return 'Nhập loại sản phẩm';
+            }
+            return null;
+          },
+        ),
+        const SizedBox(height: 10),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: Text(
+            'Loại đã có',
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+              fontWeight: FontWeight.w700,
+              color: AppTheme.textSecondary,
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        if (matchedCategories.isEmpty)
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: AppTheme.softBlue,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: const Color(0xFFD8E4FF)),
+            ),
+            child: const Text(
+              'Chưa có loại phù hợp. Bạn vẫn có thể nhập loại mới.',
+              style: TextStyle(color: AppTheme.primaryBlue),
+            ),
+          )
+        else
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: matchedCategories.map((category) {
+              final selected =
+                  _normalizeText(category) == _normalizeText(_categoryController.text);
+
+              return ChoiceChip(
+                label: Text(category),
+                selected: selected,
+                onSelected: (_) {
+                  setState(() {
+                    _categoryController.text = category;
+                    _categoryController.selection = TextSelection.fromPosition(
+                      TextPosition(offset: _categoryController.text.length),
+                    );
+                  });
+                },
+              );
+            }).toList(),
+          ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(isEditing ? 'Cập nhật sản phẩm' : 'Thêm sản phẩm'),
-        actions: [
-          IconButton(
-            onPressed: _askAi,
-            icon: const Icon(Icons.auto_awesome_outlined),
-            tooltip: 'AI gợi ý',
-          ),
-        ],
-      ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
-        child: Form(
-          key: _formKey,
-          child: Column(
-            children: [
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(20),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          const Text(
-                            'Hình ảnh sản phẩm',
-                            style: TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          const Spacer(),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 6,
-                            ),
-                            decoration: BoxDecoration(
-                              color: AppTheme.softPurple,
-                              borderRadius: BorderRadius.circular(20),
-                            ),
-                            child: const Text(
-                              'BẮT BUỘC',
-                              style: TextStyle(
-                                color: AppTheme.primaryPurple,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 16),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: InkWell(
-                              onTap: _pickImage,
-                              borderRadius: BorderRadius.circular(20),
-                              child: Container(
-                                height: 160,
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFFF6F7FD),
-                                  borderRadius: BorderRadius.circular(20),
-                                  border: Border.all(
-                                    color: const Color(0xFFCED3E4),
-                                    style: BorderStyle.solid,
-                                  ),
-                                ),
-                                child: const Column(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    Icon(Icons.upload_rounded, size: 32),
-                                    SizedBox(height: 8),
-                                    Text('Chọn ảnh'),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 14),
-                          Expanded(
-                            child: Stack(
-                              children: [
-                                Container(
-                                  height: 160,
-                                  decoration: BoxDecoration(
-                                    borderRadius: BorderRadius.circular(20),
-                                  ),
-                                  child: SmartProductImage(
-                                    value: _imageValue,
-                                    width: double.infinity,
-                                    height: 160,
-                                    radius: 20,
-                                  ),
-                                ),
-                                if (_imageValue.isNotEmpty)
-                                  Positioned(
-                                    top: 10,
-                                    right: 10,
-                                    child: CircleAvatar(
-                                      backgroundColor: Colors.white,
-                                      child: IconButton(
-                                        onPressed: () {
-                                          setState(() => _imageValue = '');
-                                        },
-                                        icon: const Icon(Icons.close, color: Colors.red),
-                                      ),
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: 18),
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(20),
-                  child: Column(
-                    children: [
-                      TextFormField(
-                        controller: _idController,
-                        enabled: !isEditing,
-                        decoration: const InputDecoration(
-                          labelText: 'ID sản phẩm',
-                        ),
-                        validator: (value) {
-                          if ((value ?? '').trim().isEmpty) return 'Nhập ID sản phẩm';
-                          return null;
-                        },
-                      ),
-                      const SizedBox(height: 16),
-                      TextFormField(
-                        controller: _nameController,
-                        decoration: const InputDecoration(
-                          labelText: 'Tên sản phẩm',
-                        ),
-                        validator: (value) {
-                          if ((value ?? '').trim().isEmpty) return 'Nhập tên sản phẩm';
-                          return null;
-                        },
-                      ),
-                      const SizedBox(height: 16),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: TextFormField(
-                              controller: _categoryController,
-                              decoration: const InputDecoration(
-                                labelText: 'Loại sản phẩm',
-                                hintText: 'Dien tu / Gia dung / Phu kien / Giay dep',
-                              ),
-                              validator: (value) {
-                                if ((value ?? '').trim().isEmpty) {
-                                  return 'Nhap loai san pham';
-                                }
-                                return null;
-                              },
-                            ),
-                          ),
-                          const SizedBox(width: 14),
-                          Expanded(
-                            child: TextFormField(
-                              controller: _priceController,
-                              keyboardType: TextInputType.number,
-                              decoration: const InputDecoration(
-                                labelText: 'Giá bán (VND)',
-                              ),
-                              validator: (value) {
-                                final price = double.tryParse((value ?? '').trim());
-                                if (price == null) return 'Nhap gia hop le';
-                                if (price < 0) return 'Gia phai lon hon 0';
-                                return null;
-                              },
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 18),
-                      Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.all(14),
-                        decoration: BoxDecoration(
-                          color: AppTheme.softBlue,
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(color: const Color(0xFFD8E4FF)),
-                        ),
-                        child: const Text(
-                          'Thông tin sẵn sàng để lưu lại.',
-                          style: TextStyle(
-                            color: AppTheme.primaryBlue,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              if (isEditing) ...[
-                const SizedBox(height: 18),
-                Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(20),
-                    child: Row(
-                      children: [
-                        const Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Xóa sản phẩm',
-                                style: TextStyle(
-                                  fontSize: 20,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                              SizedBox(height: 6),
-                              Text('Hành động không thể hoàn tác.'),
-                            ],
-                          ),
-                        ),
-                        FilledButton(
-                          onPressed: _delete,
-                          style: FilledButton.styleFrom(
-                            backgroundColor: AppTheme.softRed,
-                            foregroundColor: Colors.redAccent,
-                          ),
-                          child: const Text('Xoa'),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-              const SizedBox(height: 18),
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: _saving ? null : () => Navigator.pop(context),
-                      style: OutlinedButton.styleFrom(
-                        minimumSize: const Size.fromHeight(56),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                      ),
-                      child: const Text('Cập nhật'),
-                    ),
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    flex: 2,
-                    child: GradientButton(
-                      text: _saving ? 'Dang luu...' : 'Luu san pham',
-                      icon: Icons.save_outlined,
-                      onPressed: _saving ? null : _save,
-                    ),
-                  ),
-                ],
+    return StreamBuilder<List<ProductModel>>(
+      stream: _productService.streamProducts(),
+      builder: (context, snapshot) {
+        final products = snapshot.data ?? const <ProductModel>[];
+        final existingCategories = _buildExistingCategories(products);
+
+        return Scaffold(
+          appBar: AppBar(
+            title: Text(isEditing ? 'Cập nhật sản phẩm' : 'Thêm sản phẩm'),
+            actions: [
+              IconButton(
+                onPressed: _askAi,
+                icon: const Icon(Icons.auto_awesome_outlined),
+                tooltip: 'AI gợi ý',
               ),
             ],
           ),
-        ),
-      ),
+          body: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: Form(
+              key: _formKey,
+              child: Column(
+                children: [
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(20),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              const Text(
+                                'Hình ảnh sản phẩm',
+                                style: TextStyle(
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              const Spacer(),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 6,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: AppTheme.softPurple,
+                                  borderRadius: BorderRadius.circular(20),
+                                ),
+                                child: const Text(
+                                  'BẮT BUỘC',
+                                  style: TextStyle(
+                                    color: AppTheme.primaryPurple,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 16),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: InkWell(
+                                  onTap: _pickImage,
+                                  borderRadius: BorderRadius.circular(20),
+                                  child: Container(
+                                    height: 160,
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFFF6F7FD),
+                                      borderRadius: BorderRadius.circular(20),
+                                      border: Border.all(
+                                        color: const Color(0xFFCED3E4),
+                                      ),
+                                    ),
+                                    child: const Column(
+                                      mainAxisAlignment: MainAxisAlignment.center,
+                                      children: [
+                                        Icon(Icons.upload_rounded, size: 32),
+                                        SizedBox(height: 8),
+                                        Text('Chọn ảnh'),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 14),
+                              Expanded(
+                                child: Stack(
+                                  children: [
+                                    SizedBox(
+                                      height: 160,
+                                      child: SmartProductImage(
+                                        value: _imageValue,
+                                        width: double.infinity,
+                                        height: 160,
+                                        radius: 20,
+                                      ),
+                                    ),
+                                    if (_imageValue.isNotEmpty)
+                                      Positioned(
+                                        top: 10,
+                                        right: 10,
+                                        child: CircleAvatar(
+                                          backgroundColor: Colors.white,
+                                          child: IconButton(
+                                            onPressed: () {
+                                              setState(() => _imageValue = '');
+                                            },
+                                            icon: const Icon(
+                                              Icons.close,
+                                              color: Colors.red,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(20),
+                      child: Column(
+                        children: [
+                          TextFormField(
+                            controller: _idController,
+                            enabled: !isEditing,
+                            decoration: const InputDecoration(
+                              labelText: 'ID sản phẩm',
+                            ),
+                            validator: (value) {
+                              if ((value ?? '').trim().isEmpty) {
+                                return 'Nhập ID sản phẩm';
+                              }
+                              return null;
+                            },
+                          ),
+                          const SizedBox(height: 16),
+                          TextFormField(
+                            controller: _nameController,
+                            decoration: const InputDecoration(
+                              labelText: 'Tên sản phẩm',
+                            ),
+                            validator: (value) {
+                              if ((value ?? '').trim().isEmpty) {
+                                return 'Nhập tên sản phẩm';
+                              }
+                              return null;
+                            },
+                          ),
+                          const SizedBox(height: 16),
+                          _buildCategoryField(existingCategories),
+                          const SizedBox(height: 16),
+                          TextFormField(
+                            controller: _priceController,
+                            keyboardType: TextInputType.number,
+                            decoration: const InputDecoration(
+                              labelText: 'Giá bán (VND)',
+                            ),
+                            validator: (value) {
+                              final price =
+                              double.tryParse((value ?? '').trim());
+                              if (price == null) return 'Nhập giá hợp lệ';
+                              if (price < 0) return 'Giá phải lớn hơn 0';
+                              return null;
+                            },
+                          ),
+                          const SizedBox(height: 18),
+                          Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.all(14),
+                            decoration: BoxDecoration(
+                              color: AppTheme.softBlue,
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(
+                                color: const Color(0xFFD8E4FF),
+                              ),
+                            ),
+                            child: const Text(
+                              'Bạn có thể nhập loại mới hoặc bấm chọn loại đã có.',
+                              style: TextStyle(
+                                color: AppTheme.primaryBlue,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  if (isEditing) ...[
+                    const SizedBox(height: 18),
+                    Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(20),
+                        child: Row(
+                          children: [
+                            const Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Xóa sản phẩm',
+                                    style: TextStyle(
+                                      fontSize: 20,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  SizedBox(height: 6),
+                                  Text('Hành động không thể hoàn tác.'),
+                                ],
+                              ),
+                            ),
+                            FilledButton(
+                              onPressed: _delete,
+                              style: FilledButton.styleFrom(
+                                backgroundColor: AppTheme.softRed,
+                                foregroundColor: Colors.redAccent,
+                              ),
+                              child: const Text('Xóa'),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 18),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton(
+                          onPressed:
+                          _saving ? null : () => Navigator.pop(context),
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: const Size.fromHeight(56),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                          ),
+                          child: const Text('Hủy'),
+                        ),
+                      ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        flex: 2,
+                        child: GradientButton(
+                          text: _saving ? 'Đang lưu...' : 'Lưu sản phẩm',
+                          icon: Icons.save_outlined,
+                          onPressed: _saving ? null : _save,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 }
