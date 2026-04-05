@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import '../../services/auth_service.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/gradient_button.dart';
-import 'register_page.dart';
 
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key});
@@ -165,7 +164,7 @@ class _LoginPageState extends State<LoginPage> {
                             prefixIcon: const Icon(Icons.lock_outline),
                             suffixIcon: IconButton(
                               onPressed: () => setState(
-                                () => _obscureText = !_obscureText,
+                                    () => _obscureText = !_obscureText,
                               ),
                               icon: Icon(
                                 _obscureText
@@ -183,26 +182,7 @@ class _LoginPageState extends State<LoginPage> {
                         GradientButton(
                           text: _loading ? 'Đăng xử lý...' : 'Đăng nhập',
                           onPressed: _loading ? null : _login,
-                        ),
-                        const SizedBox(height: 16),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            const Text('Chưa có tài khoản?'),
-                            TextButton(
-                              onPressed: () {
-                                Navigator.push(
-                                  context,
-                                  MaterialPageRoute(
-                                    builder: (_) => const RegisterPage(),
-                                  ),
-                                );
-                              },
-                              child: const Text('Đăng ký ngay'),
-                            ),
-                          ],
-                        ),
-                      ],
+                        ),                      ],
                     ),
                   ),
                 ),

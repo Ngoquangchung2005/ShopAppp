@@ -99,11 +99,11 @@ class _HomeShellState extends State<HomeShell> {
       case 0:
         return 'QChungShop';
       case 1:
-        return 'Tong quan';
+        return 'Thống Kê';
       case 2:
         return 'Đơn hàng';
       case 3:
-        return 'Trang ca nhan';
+        return 'Trang cá nhân';
       default:
         return 'QChungShop';
     }

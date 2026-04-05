@@ -7,6 +7,22 @@ import '../../theme/app_theme.dart';
 class AnalyticsPage extends StatelessWidget {
   const AnalyticsPage({super.key});
 
+  String _formatCurrency(double value) {
+    final number = value.round().toString();
+    final buffer = StringBuffer();
+    int count = 0;
+
+    for (int i = number.length - 1; i >= 0; i--) {
+      buffer.write(number[i]);
+      count++;
+      if (count % 3 == 0 && i != 0) {
+        buffer.write('.');
+      }
+    }
+
+    return buffer.toString().split('').reversed.join();
+  }
+
   @override
   Widget build(BuildContext context) {
     final service = ProductService();
@@ -17,7 +33,7 @@ class AnalyticsPage extends StatelessWidget {
         final products = snapshot.data ?? const [];
         final total = products.length;
         final avgPrice = products.isEmpty
-            ? 0
+            ? 0.0
             : products.map((e) => e.gia).reduce((a, b) => a + b) / products.length;
 
         final byCategory = <String, int>{};
@@ -33,19 +49,25 @@ class AnalyticsPage extends StatelessWidget {
           children: [
             const Text(
               'Bảng thống kê',
-              style: TextStyle(fontSize: 28, fontWeight: FontWeight.w800),
+              style: TextStyle(
+                fontSize: 28,
+                fontWeight: FontWeight.w800,
+              ),
             ),
             const SizedBox(height: 8),
             const Text(
-              'Thống kê tất cả sản phẩm có trong kho hàng và giá tổng các sản phầm',
-              style: TextStyle(color: AppTheme.textSecondary),
+              'Thống kê tất cả sản phẩm trong kho và giá trung bình của sản phẩm.',
+              style: TextStyle(
+                color: AppTheme.textSecondary,
+                height: 1.5,
+              ),
             ),
             const SizedBox(height: 20),
             Row(
               children: [
                 Expanded(
                   child: _MetricCard(
-                    title: 'Tổng sản phầm',
+                    title: 'Tổng sản phẩm',
                     value: '$total',
                     color: AppTheme.primaryBlue,
                   ),
@@ -54,8 +76,9 @@ class AnalyticsPage extends StatelessWidget {
                 Expanded(
                   child: _MetricCard(
                     title: 'Giá trung bình',
-                    value: '${avgPrice.toStringAsFixed(0)} đ',
+                    value: '${_formatCurrency(avgPrice)} đ',
                     color: AppTheme.primaryPurple,
+                    isPrice: true,
                   ),
                 ),
               ],
@@ -69,21 +92,32 @@ class AnalyticsPage extends StatelessWidget {
                   children: [
                     const Text(
                       'Số lượng theo từng loại',
-                      style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                     const SizedBox(height: 14),
                     if (sortedCategories.isEmpty)
                       const Text('Chưa có dữ liệu thống kê')
                     else
                       ...sortedCategories.map(
-                        (entry) => Padding(
+                            (entry) => Padding(
                           padding: const EdgeInsets.only(bottom: 12),
                           child: Row(
                             children: [
-                              Expanded(child: Text(entry.key)),
+                              Expanded(
+                                child: Text(
+                                  entry.key,
+                                  style: const TextStyle(fontSize: 15),
+                                ),
+                              ),
                               Text(
                                 '${entry.value}',
-                                style: const TextStyle(fontWeight: FontWeight.w700),
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 15,
+                                ),
                               ),
                             ],
                           ),
@@ -104,11 +138,13 @@ class _MetricCard extends StatelessWidget {
   final String title;
   final String value;
   final Color color;
+  final bool isPrice;
 
   const _MetricCard({
     required this.title,
     required this.value,
     required this.color,
+    this.isPrice = false,
   });
 
   @override
@@ -116,20 +152,36 @@ class _MetricCard extends StatelessWidget {
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(18),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(title, style: const TextStyle(color: AppTheme.textSecondary)),
-            const SizedBox(height: 8),
-            Text(
-              value,
-              style: TextStyle(
-                fontSize: 22,
-                fontWeight: FontWeight.w800,
-                color: color,
+        child: SizedBox(
+          height: isPrice ? 108 : 96,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                style: const TextStyle(
+                  color: AppTheme.textSecondary,
+                  fontSize: 15,
+                ),
               ),
-            ),
-          ],
+              const SizedBox(height: 10),
+              Expanded(
+                child: FittedBox(
+                  alignment: Alignment.centerLeft,
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    value,
+                    maxLines: 1,
+                    style: TextStyle(
+                      fontSize: isPrice ? 26 : 22,
+                      fontWeight: FontWeight.w800,
+                      color: color,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
