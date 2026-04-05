@@ -1,0 +1,82 @@
+{
+  "project_info": {
+    "project_number": "248903976757",
+    "project_id": "midterm-admin-app",
+    "storage_bucket": "midterm-admin-app.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:248903976757:android:2939199fbb415ed1216e7c",
+        "android_client_info": {
+          "package_name": "com.chungngo.midtermadmin"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "248903976757-9rhjsulic79ne5ti10bf48j9i20qfbkh.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCdLBLbX574SF-XWW4sCFQj39XfC9Q9Sug"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "248903976757-9rhjsulic79ne5ti10bf48j9i20qfbkh.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "248903976757-hqo9mtoajcja5tvhnmifdjldqnrbef8u.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.example.qchungshop"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:248903976757:android:4e0f63f951c2c394216e7c",
+        "android_client_info": {
+          "package_name": "com.example.qchungshop"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "248903976757-9rhjsulic79ne5ti10bf48j9i20qfbkh.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCdLBLbX574SF-XWW4sCFQj39XfC9Q9Sug"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "248903976757-9rhjsulic79ne5ti10bf48j9i20qfbkh.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "248903976757-hqo9mtoajcja5tvhnmifdjldqnrbef8u.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.example.qchungshop"
+              }
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

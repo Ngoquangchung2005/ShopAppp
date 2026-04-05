@@ -1,0 +1,76 @@
+/**
+ * Firebase Function mau de goi OpenAI an toan o phia server.
+ *
+ * Cach dung:
+ * 1. firebase init functions
+ * 2. npm install openai firebase-functions firebase-admin
+ * 3. Tao secret OPENAI_API_KEY
+ * 4. Deploy function
+ *
+ * Luu y: Khong dat OpenAI API key o app Flutter.
+ */
+
+const { onCall } = require('firebase-functions/v2/https');
+const logger = require('firebase-functions/logger');
+const OpenAI = require('openai');
+
+exports.suggestProduct = onCall({
+  secrets: ['OPENAI_API_KEY'],
+  region: 'asia-southeast1',
+}, async (request) => {
+  const prompt = request.data?.prompt;
+
+  if (!prompt || typeof prompt !== 'string') {
+    throw new Error('Prompt khong hop le');
+  }
+
+  const client = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
+
+  const response = await client.responses.create({
+    model: 'gpt-5.4',
+    input: [
+      {
+        role: 'system',
+        content: [
+          {
+            type: 'input_text',
+            text: 'Ban la tro ly goi y du lieu san pham. Tra ve JSON voi 3 khoa: tensp, loaisp, gia. Khong tra ve text khac.'
+          }
+        ]
+      },
+      {
+        role: 'user',
+        content: [
+          {
+            type: 'input_text',
+            text: prompt
+          }
+        ]
+      }
+    ],
+    text: {
+      format: {
+        type: 'json_schema',
+        name: 'product_suggestion',
+        schema: {
+          type: 'object',
+          additionalProperties: false,
+          properties: {
+            tensp: { type: 'string' },
+            loaisp: { type: 'string' },
+            gia: { type: 'number' }
+          },
+          required: ['tensp', 'loaisp', 'gia']
+        }
+      }
+    }
+  });
+
+  try {
+    const data = JSON.parse(response.output_text);
+    return data;
+  } catch (error) {
+    logger.error('Khong parse duoc JSON tu AI', error);
+    throw new Error('AI tra ve du lieu khong hop le');
+  }
+});
